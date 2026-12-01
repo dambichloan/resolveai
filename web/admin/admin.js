@@ -105,6 +105,17 @@
       target.appendChild(head);
       if (d.tickets.length) target.appendChild(el("div", "muted", "Ticket liên quan: " + d.tickets.map(function (t) { return t.id + " (" + t.status + ")"; }).join(", ")));
       if (d.sources.length) target.appendChild(el("div", "muted", "Nguồn đã dùng: " + d.sources.map(function (s) { return s.title; }).join("; ")));
+      if (d.assignments && d.assignments.length) {
+        var history = el("div", "muted");
+        history.appendChild(el("strong", null, "Lịch sử tiếp nhận"));
+        d.assignments.forEach(function (a) {
+          var handoff = a.handoff_id == null ? "" : " · Lần chuyển #" + a.handoff_id;
+          history.appendChild(el("div", null, a.username + " · " + when(a.claimed_at) + handoff));
+        });
+        target.appendChild(history);
+      } else if (d.previous_staff) {
+        target.appendChild(el("div", "muted", "Nhân viên tiếp nhận trước đây: " + d.previous_staff.username + " (không có thời điểm tiếp nhận)"));
+      }
       var msgs = renderMsgs(d.messages); target.appendChild(msgs); msgs.scrollTop = msgs.scrollHeight;
       if (!actions) return;
       var row = el("div", "row");

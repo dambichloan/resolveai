@@ -151,10 +151,35 @@ def test_explicit_handoff_action_does_not_wait_for_the_model(svc):
 def test_claim_race(svc):
     sid, _, _ = to_handoff(svc)
     st = staff(svc)
-    svc.claim(st, sid)
+    detail = svc.claim(st, sid)
+    assert len(detail["assignments"]) == 1
+    assert detail["assignments"][0]["staff_id"] == st["id"]
+    assert detail["assignments"][0]["username"] == st["username"]
+    assert detail["assignments"][0]["claimed_at"]
+    assert detail["assignments"][0]["handoff_id"] is not None
     with pytest.raises(ApiError) as e:
         svc.claim(st, sid)
     assert e.value.status == 409
+    assert len(svc.session_detail(sid)["assignments"]) == 1
+
+
+def test_legacy_claimed_session_shows_staff_without_inventing_time(svc):
+    sid, _, _ = to_handoff(svc)
+    st = staff(svc)
+    with svc.db.tx() as c:
+        c.execute("UPDATE chat_session SET status='Agent_Handling', claimed_by=? WHERE id=?", (st["id"], sid))
+    detail = svc.session_detail(sid)
+    assert detail["assignments"] == []
+    assert detail["previous_staff"] == {"id": st["id"], "username": st["username"]}
+
+
+def test_claim_legacy_queue_without_handoff_record(svc):
+    sid, _, _ = to_handoff(svc)
+    st = staff(svc)
+    with svc.db.tx() as c:
+        c.execute("DELETE FROM handoff WHERE session_id=?", (sid,))
+    detail = svc.claim(st, sid)
+    assert detail["assignments"][0]["handoff_id"] is None
 
 
 def test_sla_out_of_hours(make, clock):

@@ -468,6 +468,10 @@ class ChatService:
                             " WHERE id=? AND status='Waiting_Agent'", (staff["id"], now, session_id))
             if cur.rowcount != 1:  # người khác đã tiếp nhận (hoặc phiên không còn chờ)
                 raise ApiError(409, "already_claimed", "Phiên này đã được tiếp nhận hoặc không còn trong hàng đợi.")
+            handoff = c.execute("SELECT id FROM handoff WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                                (session_id,)).fetchone()
+            c.execute("INSERT INTO handoff_assignment(session_id, handoff_id, staff_id, claimed_at) "
+                      "VALUES (?, ?, ?, ?)", (session_id, handoff["id"] if handoff else None, staff["id"], now))
             self._add_message(c, session_id, "system", "Nhân viên CSKH đã tiếp nhận cuộc trò chuyện.")
         return self.session_detail(session_id)
 
@@ -519,6 +523,13 @@ class ChatService:
                 "SELECT * FROM message WHERE session_id=? AND id>? ORDER BY id", (session_id, after))]
             tickets = [{"id": t["id"], "type": t["type"], "status": t["status"]}
                        for t in c.execute("SELECT * FROM ticket WHERE session_id=?", (session_id,))]
+            assignments = [dict(a) for a in c.execute(
+                "SELECT a.handoff_id, a.staff_id, s.username, a.claimed_at "
+                "FROM handoff_assignment a JOIN staff s ON s.id=a.staff_id "
+                "WHERE a.session_id=? ORDER BY a.id", (session_id,))]
+            previous_staff = None
+            if not assignments and r["claimed_by"] is not None:
+                previous_staff = c.execute("SELECT id, username FROM staff WHERE id=?", (r["claimed_by"],)).fetchone()
         sources, seen = [], set()
         for m in msgs:
             for s in m["sources"]:
@@ -527,7 +538,8 @@ class ChatService:
                     seen.add(key); sources.append(s)
         return {"session_id": r["id"], "status": r["status"], "intent": r["intent"],
                 "handoff_reason": r["handoff_reason"], "created_at": r["created_at"],
-                "messages": msgs, "sources": sources, "tickets": tickets}
+                "messages": msgs, "sources": sources, "tickets": tickets,
+                "assignments": assignments, "previous_staff": dict(previous_staff) if previous_staff else None}
 
     # ---- Ticket
     def list_tickets(self, status: str | None = None, ttype: str | None = None) -> list[dict]:
