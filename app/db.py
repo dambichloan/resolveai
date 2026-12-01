@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS staff(
   password_hash TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS handoff_assignment(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES chat_session(id) ON DELETE CASCADE,
+  handoff_id INTEGER REFERENCES handoff(id) ON DELETE CASCADE,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  claimed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_handoff_assignment_session ON handoff_assignment(session_id, id);
 CREATE TABLE IF NOT EXISTS staff_session(
   token_hash TEXT PRIMARY KEY,
   staff_id INTEGER NOT NULL REFERENCES staff(id),
